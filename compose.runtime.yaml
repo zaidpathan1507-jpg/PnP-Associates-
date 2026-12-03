@@ -1,0 +1,30 @@
+services:
+  migrate:
+    image: pp-associates-api:local
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: ${PP_CONTAINER_DATABASE_URL:-postgresql+psycopg://pp_user:pp_dev_password@db:5432/pp_associates}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+
+  api:
+    image: pp-associates-api:local
+    pull_policy: never
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: ${PP_CONTAINER_DATABASE_URL:-postgresql+psycopg://pp_user:pp_dev_password@db:5432/pp_associates}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=4).read()"]
+      interval: 5s
+      timeout: 5s
+      retries: 12

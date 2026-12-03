@@ -1,0 +1,89 @@
+name: pp-associates-production
+
+x-api: &api
+  build: ./backend
+  image: pp-associates-api:production
+  env_file:
+    - path: ./.env.production-mail
+      required: false
+  environment:
+    ENVIRONMENT: production
+    APP_ORIGINS: '["https://${PP_DOMAIN:?Set PP_DOMAIN}"]'
+    RESET_PUBLIC_URL: "https://${PP_DOMAIN:?Set PP_DOMAIN}"
+    DATABASE_URL: "postgresql+psycopg://pp_app:${PP_DB_PASSWORD:?Set PP_DB_PASSWORD}@db:5432/pp_associates"
+    JWT_SECRET: "${PP_JWT_SECRET:?Set PP_JWT_SECRET}"
+    FORWARDED_ALLOW_IPS: "172.30.76.2"
+    OCR_ENGINE: tesseract
+    OCR_LANGUAGE: eng
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: "${PP_DB_ADMIN_PASSWORD:?Set PP_DB_ADMIN_PASSWORD}"
+      PP_DB_PASSWORD: "${PP_DB_PASSWORD:?Set PP_DB_PASSWORD}"
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "pp_associates"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    <<: *api
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [data, web]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3).read()"]
+      interval: 10s
+      timeout: 4s
+      retries: 8
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Web.Dockerfile
+    restart: unless-stopped
+    environment:
+      PP_DOMAIN: "${PP_DOMAIN:?Set PP_DOMAIN}"
+      PP_ACME_EMAIL: "${PP_ACME_EMAIL:?Set PP_ACME_EMAIL}"
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      web:
+        ipv4_address: 172.30.76.2
+    volumes:
+      - certificates:/data
+      - caddy_config:/config
+
+networks:
+  data:
+    internal: true
+  web:
+    ipam:
+      config:
+        - subnet: 172.30.76.0/24
+
+volumes:
+  database:
+  certificates:
+  caddy_config:

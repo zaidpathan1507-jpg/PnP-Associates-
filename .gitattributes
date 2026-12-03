@@ -1,0 +1,2 @@
+deploy/init-db.sh text eol=lf
+deploy/Caddyfile text eol=lf

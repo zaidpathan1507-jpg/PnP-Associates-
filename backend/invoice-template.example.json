@@ -1,0 +1,14 @@
+{
+  "version": "base-1",
+  "heading": "Invoice",
+  "accent": "#244e40",
+  "paper": "A4",
+  "margin": 45,
+  "business_address": null,
+  "business_tax_id": null,
+  "business_contact": null,
+  "payment_details": null,
+  "footer": null,
+  "logo_base64": null,
+  "sections": ["client", "details", "items", "terms", "payment_details"]
+}
